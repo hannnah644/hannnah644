@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Camera Permission Test</title>
+
+<style>
+body{
+    font-family:Arial;
+    text-align:center;
+    padding:20px;
+}
+
+video{
+    width:100%;
+    max-width:500px;
+    border:2px solid #ccc;
+}
+</style>
+
+</head>
+
+<body>
+
+<h2>Camera Test</h2>
+
+<button onclick="startCamera()">
+Allow Camera
+</button>
+
+<br><br>
+
+<video
+ id="video"
+ autoplay
+ playsinline> </video>
+
+<p id="status">
+Waiting...
+</p>
+
+<script>
+
+async function startCamera()
+{
+    try
+    {
+        const stream =
+            await navigator.mediaDevices
+            .getUserMedia({
+                video: {
+                    facingMode: "environment"
+                }
+            });
+
+        document
+            .getElementById("video")
+            .srcObject = stream;
+
+        document
+            .getElementById("status")
+            .innerText =
+            "Camera Connected";
+    }
+    catch(error)
+    {
+        document
+            .getElementById("status")
+            .innerText =
+            "Camera Error: " +
+            error.message;
+
+        console.error(error);
+    }
+}
+
+</script>
+
+</body>
+</html>

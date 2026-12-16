@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport"
+      content="width=device-width, initial-scale=1">
+
+<title>Inventory QR Scanner</title>
+
+<script src="https://unpkg.com/@zxing/library@latest"></script>
+
+<style>
+
+body{
+    font-family:Segoe UI,sans-serif;
+    text-align:center;
+    padding:20px;
+}
+
+h2{
+    margin-bottom:20px;
+}
+
+#video{
+    width:100%;
+    max-width:500px;
+    border:2px solid #333;
+    border-radius:10px;
+}
+
+.upload-section{
+    margin-top:20px;
+}
+
+#status{
+    margin-top:20px;
+    font-size:18px;
+    font-weight:bold;
+    color:#0066cc;
+}
+
+</style>
+</head>
+
+<body>
+    <button onclick="connectToPC()" style="padding:10px 20px;font-size:16px;">
+    CONNECT
+</button>
+
+<h2>Inventory QR Scanner</h2>
+
+<video id="video"></video>
+
+<div class="upload-section">
+
+    <p>OR</p>
+
+    <input
+        type="file"
+        id="image-upload"
+        accept="image/*">
+
+</div>
+
+<div id="status">
+Waiting for QR Code...
+</div>
+
+<script>
+    function connectToPC()
+{
+    statusLabel.innerText = "Connecting...";
+
+    fetch("http://" + PC_IP + ":5000/connect")
+    .then(response => response.text())
+    .then(data =>
+    {
+        statusLabel.innerText = data; // will show CONNECTED
+    })
+    .catch(error =>
+    {
+        statusLabel.innerText = "CONNECTION FAILED";
+        console.log(error);
+    });
+}
+
+const PC_IP = "10.21.13.38";
+
+const statusLabel =
+    document.getElementById("status");
+
+let lastCode = "";
+
+function sendToWindows(code)
+{
+    statusLabel.innerText =
+        "Sending: " + code;
+
+    fetch(
+        "http://" +
+        PC_IP +
+        ":5000/?qrcode=" +
+        encodeURIComponent(code)
+    )
+    .then(response =>
+        response.text())
+    .then(data =>
+    {
+        statusLabel.innerText =
+            "SERVER: " + data;
+    })
+    .catch(error =>
+    {
+        statusLabel.innerText =
+            "ERROR: " +
+            error.message;
+
+        console.log(error);
+    });
+}
+
+function processCode(code)
+{
+    if(code === lastCode)
+        return;
+
+    lastCode = code;
+
+    statusLabel.innerText =
+        "Detected: " + code;
+
+    sendToWindows(code);
+
+    setTimeout(() =>
+    {
+        lastCode = "";
+    }, 2000);
+}
+
+window.onload = async function()
+{
+    try
+    {
+        const codeReader =
+            new ZXing.BrowserQRCodeReader();
+
+        codeReader.decodeFromVideoDevice(
+            null,
+            "video",
+            (result, err) =>
+            {
+                if(result)
+                {
+                    processCode(
+                        result.text);
+                }
+            });
+
+        statusLabel.innerText =
+            "Camera Ready";
+    }
+    catch(ex)
+    {
+        statusLabel.innerText =
+            "Camera Error: " +
+            ex.message;
+
+        console.log(ex);
+    }
+};
+
+document
+.getElementById("image-upload")
+.addEventListener(
+    "change",
+    function(event)
+    {
+        const file =
+            event.target.files[0];
+
+        if(!file)
+            return;
+
+        const reader =
+            new FileReader();
+
+        reader.onload =
+            function(e)
+            {
+                const img =
+                    new Image();
+
+                img.onload =
+                    async function()
+                    {
+                        try
+                        {
+                            const qrReader =
+                                new ZXing.BrowserQRCodeReader();
+
+                            const result =
+                                await qrReader
+                                .decodeFromImageElement(
+                                    img);
+
+                            processCode(
+                                result.text);
+                        }
+                        catch(ex)
+                        {
+                            statusLabel.innerText =
+                                "No QR Code Found";
+
+                            console.log(ex);
+                        }
+                    };
+
+                img.src =
+                    e.target.result;
+            };
+
+        reader.readAsDataURL(file);
+    });
+
+</script>
+
+</body>
+</html>

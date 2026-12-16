@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bulletproof Mobile QR Scanner</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    
+    <style>
+        body {
+            font-family: 'Segoe UI', Arial, sans-serif;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+            background-color: #f4f6f9;
+            color: #333;
+        }
+        .container {
+            max-width: 500px;
+            margin: 20px auto;
+            background: white;
+            padding: 25px 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .snap-btn {
+            display: inline-block;
+            background-color: #28a745;
+            color: white;
+            border: none;
+            padding: 18px 32px;
+            font-size: 20px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.15);
+            width: 80%;
+            max-width: 280px;
+            user-select: none;
+        }
+        .snap-btn:active {
+            background-color: #1e7e34;
+        }
+        #file-input { 
+            display: none; 
+        }
+        #preview-canvas {
+            max-width: 100%;
+            height: auto;
+            border-radius: 6px;
+            margin-top: 20px;
+            display: none;
+            border: 2px solid #ddd;
+        }
+        #status {
+            margin-top: 20px;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            background: #eee;
+            border-radius: 6px;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Inventory QR Scanner</h2>
+    <p style="color: #666; margin-bottom: 20px;">Tap the button below, take a clear photo, and press use photo.</p>
+    
+    <label for="file-input" class="snap-btn">📷 Snap QR Code</label>
+    <input type="file" id="file-input" accept="image/*" capture="environment">
+
+    <canvas id="preview-canvas"></canvas>
+
+    <div id="status">Ready to Scan</div>
+</div>
+
+<script>
+    const PC_IP = "10.251.210.38";
+    let lastCode = "";
+
+    const statusDiv = document.getElementById("status");
+    const fileInput = document.getElementById("file-input");
+    const canvas = document.getElementById("preview-canvas");
+    const ctx = canvas.getContext("2d");
+
+    function updateStatus(msg, color = "#333") {
+        statusDiv.innerText = msg;
+        statusDiv.style.color = color;
+    }
+
+    function sendCode(code) {
+        updateStatus(`Sending: ${code}`, "#333");
+
+        fetch(`http://${PC_IP}:5000/?barcode=${encodeURIComponent(code)}`)
+        .then(res => {
+            if(!res.ok) throw new Error("Server rejected entry");
+            updateStatus(`Success: Sent (${code})`, "green");
+            setTimeout(() => { lastCode = ""; }, 2000); 
+        })
+        .catch(err => {
+            console.error(err);
+            updateStatus(`Server Error: Cannot connect to PC at ${PC_IP}`, "red");
+            lastCode = ""; 
+        });
+    }
+
+    fileInput.addEventListener('change', e => {
+        if (e.target.files.length === 0) return;
+        
+        const rawFile = e.target.files[0];
+        updateStatus("Analyzing photo layout...", "#333");
+
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const img = new Image();
+            img.onload = function() {
+                // Resize image dynamically to ensure fast processing
+                const targetWidth = 800;
+                const scaleFactor = targetWidth / img.width;
+                canvas.width = targetWidth;
+                canvas.height = img.height * scaleFactor;
+
+                // Draw image into the canvas container
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                canvas.style.display = "inline-block"; // Show the photo thumbnail to the user
+
+                // Extract raw raw pixel data from the canvas context
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                
+                // Fire jsQR matrix reader engine
+                const code = jsQR(imageData.data, imageData.width, imageData.height, {
+                    inversionAttempts: "dontInvert",
+                });
+
+                if (code) {
+                    if (code.data === lastCode) return;
+                    lastCode = code.data;
+                    sendCode(code.data);
+                } else {
+                    updateStatus("Scan Failed: code geometry unreadable. Ensure no harsh reflections are hitting the paper and try again.", "red");
+                }
+            };
+            img.src = event.target.result;
+        };
+        reader.readAsDataURL(rawFile);
+    });
+</script>
+
+</body>
+</html>

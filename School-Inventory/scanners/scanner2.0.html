@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<title>Inventory QR Scanner Pro</title>
+
+<script src="https://unpkg.com/@zxing/library@latest"></script>
+
+<style>
+body{
+    font-family:Segoe UI,Arial,sans-serif;
+    text-align:center;
+    background:#f4f6f9;
+    margin:0;
+    padding:20px;
+}
+
+.container{
+    max-width:600px;
+    margin:auto;
+    background:white;
+    padding:20px;
+    border-radius:12px;
+    box-shadow:0 4px 12px rgba(0,0,0,.1);
+}
+
+#video{
+    width:100%;
+    border-radius:10px;
+    background:black;
+}
+
+#status{
+    margin-top:15px;
+    padding:12px;
+    background:#eee;
+    border-radius:8px;
+    font-size:18px;
+    font-weight:bold;
+    word-break:break-word;
+}
+
+button{
+    margin-top:15px;
+    padding:12px 24px;
+    font-size:16px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+}
+
+.start{
+    background:#28a745;
+    color:white;
+}
+
+.stop{
+    background:#dc3545;
+    color:white;
+}
+</style>
+
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>Inventory QR Scanner</h2>
+
+<video id="video"></video>
+
+<br>
+
+<button class="start" onclick="startScanner()">
+Start Scanner
+</button>
+
+<button class="stop" onclick="stopScanner()">
+Stop Scanner
+</button>
+
+<div id="status">
+Ready
+</div>
+
+</div>
+
+<script>
+
+const PC_IP = "10.21.13.38";
+
+const statusBox =
+    document.getElementById("status");
+
+let lastCode = "";
+
+function setStatus(text,color="#333")
+{
+    statusBox.innerText = text;
+    statusBox.style.color = color;
+}
+
+function sendCode(code)
+{
+    setStatus(
+        "Sending: " + code,
+        "#333"
+    );
+
+    fetch(
+        `http://${PC_IP}:5000/?barcode=${encodeURIComponent(code)}`
+    )
+    .then(response =>
+    {
+        if(!response.ok)
+        {
+            throw new Error();
+        }
+
+        setStatus(
+            "Success: " + code,
+            "green"
+        );
+
+        setTimeout(() =>
+        {
+            lastCode = "";
+        },1500);
+    })
+    .catch(error =>
+    {
+        console.error(error);
+
+        setStatus(
+            "Cannot connect to PC",
+            "red"
+        );
+
+        lastCode = "";
+    });
+}
+
+async function startScanner()
+{
+    try
+    {
+        codeReader =
+            new ZXing.BrowserQRCodeReader();
+
+        const videoInputDevices =
+            await codeReader.getVideoInputDevices();
+
+        let selectedDeviceId =
+            videoInputDevices[0].deviceId;
+
+        for(const device of videoInputDevices)
+        {
+            const label =
+                device.label.toLowerCase();
+
+            if(
+                label.includes("back") ||
+                label.includes("rear")
+            )
+            {
+                selectedDeviceId =
+                    device.deviceId;
+            }
+        }
+
+        setStatus(
+            "Scanning...",
+            "green"
+        );
+
+        codeReader.decodeFromVideoDevice(
+            selectedDeviceId,
+            "video",
+            (result,error) =>
+            {
+                if(result)
+                {
+                    const code =
+                        result.text;
+
+                    if(code === lastCode)
+                        return;
+
+                    lastCode = code;
+
+                    sendCode(code);
+                }
+            }
+        );
+    }
+    catch(error)
+    {
+        console.error(error);
+
+        setStatus(
+            "Camera Error",
+            "red"
+        );
+    }
+}
+
+function stopScanner()
+{
+    if(codeReader)
+    {
+        codeReader.reset();
+
+        setStatus(
+            "Scanner Stopped",
+            "#333"
+        );
+    }
+}
+
+window.onload = function()
+{
+    startScanner();
+};
+
+</script>
+
+</body>
+</html>

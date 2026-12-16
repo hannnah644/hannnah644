@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Inventory QR Code Scanner</title>
+
+<script src="https://unpkg.com/@zxing/library@latest"></script>
+
+<style>
+body{
+    font-family: Segoe UI, sans-serif;
+    text-align: center;
+}
+
+video{
+    width: 100%;
+    max-width: 500px;
+    border: 2px solid #333;
+    border-radius: 8px;
+}
+
+#status{
+    margin-top: 20px;
+    font-size: 20px;
+    font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Inventory QR Code Scanner</h2>
+
+<video id="video"></video>
+
+<div id="status">
+Waiting for QR Code...
+</div>
+
+<script>
+
+const PC_IP = "10.21.13.38";
+
+// Changed to strictly target QR Codes for better speed and accuracy
+const codeReader = new ZXing.BrowserQRCodeReader();
+
+let lastQRCode = "";
+
+codeReader.decodeFromVideoDevice(
+    null,
+    'video',
+    (result, err) =>
+    {
+        if(result)
+        {
+            let qrcode = result.text;
+
+            if(qrcode === lastQRCode)
+                return;
+
+            lastQRCode = qrcode;
+
+            document.getElementById("status").innerText = "Detected: " + qrcode;
+
+            // Updated query parameter to 'qrcode' to match the context
+            fetch(`http://${PC_IP}:5000/?qrcode=${encodeURIComponent(qrcode)}`)
+            .catch(error => console.error('Error sending data to server:', error));
+
+            // 2-second cooldown before allowing the same code to be scanned again
+            setTimeout(() =>
+            {
+                lastQRCode = "";
+            }, 2000);
+        }
+    });
+
+</script>
+
+</body>
+</html>
